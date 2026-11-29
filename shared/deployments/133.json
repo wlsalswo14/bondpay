@@ -1,0 +1,13 @@
+{
+  "BondVault": "0x423Ad6EAEEb206Dbf1f96530FdA02B6588373c0f",
+  "OracleGuard": "0xfb9574b9b627e73d19c8C23Ace1Bc51d9515ce5d",
+  "chainId": 133,
+  "deployBlock": 36342627,
+  "deployer": "0xd752488D6324C4887CcC0Db426A13D1bD2B6fca3",
+  "feeds": {
+    "BTC_USD": "0x48743B729446d929C6dc7BbFF0e2285AB8395552",
+    "HSK_USD": "0xd300dCB0491aeC9B9e08A673C898C159eE484299"
+  },
+  "oracleMode": "mock",
+  "twapWindow": 0
+}

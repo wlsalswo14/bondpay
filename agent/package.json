@@ -1,0 +1,42 @@
+{
+  "name": "bondpay-agent",
+  "version": "1.0.0",
+  "description": "BondPay agents: SignalDesk seller, TraderBot buyer, HSP MCP client, keeper, API",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "keeper": "tsx src/keeper.ts",
+    "wallets": "tsx scripts/gen-wallets.ts",
+    "register": "tsx scripts/register-agent.ts",
+    "balances": "tsx scripts/balances.ts",
+    "hsp:probe": "tsx scripts/hsp-probe.ts",
+    "run:once": "tsx scripts/run-once.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc -p .",
+    "import-keys": "tsx scripts/import-keys.ts",
+    "recycle": "tsx scripts/recycle.ts",
+    "demo": "tsx scripts/demo.ts",
+    "tunnel": "bash scripts/tunnel.sh"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "dotenv": "^18.0.10",
+    "hono": "^4.13.23",
+    "viem": "^2.58.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  }
+}

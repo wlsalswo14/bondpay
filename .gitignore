@@ -1,0 +1,14 @@
+# secrets
+.env
+.env.*
+!.env.example
+# deps / build
+node_modules/
+dist/
+out/
+cache/
+contracts/broadcast/*/31337/
+*.db
+*.sqlite
+*.log
+contracts/lib/
