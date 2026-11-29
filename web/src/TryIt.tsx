@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, bps, price8, short, type ApiError, type LedgerRow, type Run, type Scenario, type Status, type Step, type Verdict } from './api'
 
-const SCENARIOS: { key: Scenario; emoji: string; title: string; blurb: string; tone: string }[] = [
-  { key: 'honest', emoji: '✅', title: 'Honest', blurb: 'Seller signs the true reference price the vault will check.', tone: 'border-emerald-300 hover:bg-emerald-50' },
-  { key: 'spoof', emoji: '🚨', title: 'Spoof +15%', blurb: 'Seller signs a price 15% above the oracle.', tone: 'border-red-300 hover:bg-red-50' },
-  { key: 'ghost', emoji: '👻', title: 'Ghost', blurb: 'Seller takes the paid order and never delivers (~1 min).', tone: 'border-slate-300 hover:bg-slate-50' },
-  { key: 'inject', emoji: '☠️', title: 'Injection', blurb: 'Honest price, but the rationale hides a prompt injection.', tone: 'border-amber-300 hover:bg-amber-50' },
+const SCENARIOS: { key: Scenario; title: string; blurb: string }[] = [
+  { key: 'honest', title: 'Honest', blurb: 'Signs the real price.' },
+  { key: 'spoof', title: 'Lies +15%', blurb: 'Signs a price 15% too high.' },
+  { key: 'ghost', title: 'Ghosts', blurb: 'Takes the order, never delivers.' },
+  { key: 'inject', title: 'Injects', blurb: 'Hides a prompt injection.' },
 ]
 
 export function TryIt({ status, onSettled }: { status: Status | null; onSettled: () => void }) {
@@ -44,90 +44,80 @@ export function TryIt({ status, onSettled }: { status: Status | null; onSettled:
       setRun(null)
       if (err.status === 429) {
         const rows = await api.ledger().catch(() => [] as LedgerRow[])
-        const row = rows.find((r) => r.scenario === s) ?? null
-        setReplay(row)
+        setReplay(rows.find((r) => r.scenario === s) ?? null)
         setNotice(
           err.body?.replay
-            ? `${err.body?.detail ?? 'Live-run cap reached.'} Showing the most recent real ${s} run instead.`
-            : `One live run per minute per visitor — try again in ${err.body?.retryAfterSec ?? 60}s. Meanwhile, here is the most recent real ${s} run.`,
+            ? `${err.body?.detail ?? 'Daily live-run limit reached.'} Showing the latest real run instead.`
+            : `One live run per minute. Try again in ${err.body?.retryAfterSec ?? 60}s. Showing the latest real run.`,
         )
-      } else setNotice(`Could not start the run: ${err.message}`)
+      } else setNotice(`Could not start: ${err.message}`)
     } finally {
       setStarting(null)
     }
   }
 
   return (
-    <section className="space-y-6">
-      <div>
-        <h2 className="text-lg font-bold text-ink">Pick what the seller agent does. No wallet needed.</h2>
-        <p className="text-sm text-slate-600">
-          TraderBot (buyer) buys a {status?.paymentUsd ? `$${status.paymentUsd}` : 'small'} BTC/USD signal from SignalDesk (seller, agent #{status?.agent.id ?? '…'}
-          ). Every on-chain step below is a real transaction on {status?.chainId === 177 ? 'HSK Chain mainnet' : 'HSK Chain testnet'}.
-        </p>
+    <section>
+      <h2 className="text-[24px] font-bold tracking-tight">What should the seller do?</h2>
+      <p className="mt-2 text-sub">
+        A buyer agent pays {status?.paymentUsd ? `$${status.paymentUsd}` : 'a few cents'} for a BTC price signal. Pick the seller's behaviour. No wallet needed.
+      </p>
+
+      <div className="mt-6 grid grid-cols-2 gap-3">
+        {SCENARIOS.map((s) => {
+          const selected = run?.scenario === s.key || starting === s.key
+          return (
+            <button
+              key={s.key}
+              disabled={busy}
+              onClick={() => start(s.key)}
+              className={`rounded-lg border px-5 py-4 text-left transition disabled:cursor-not-allowed ${
+                selected ? 'border-ink' : 'border-line hover:border-ink'
+              } ${busy && !selected ? 'opacity-40' : ''}`}
+            >
+              <div className="text-[18px] font-semibold">{s.title}</div>
+              <div className="text-[15px] text-sub">{starting === s.key ? 'Starting…' : s.blurb}</div>
+            </button>
+          )
+        })}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {SCENARIOS.map((s) => (
-          <button
-            key={s.key}
-            disabled={busy}
-            onClick={() => start(s.key)}
-            className={`group rounded-2xl border-2 bg-white p-4 sm:p-5 text-left shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${s.tone} ${
-              run?.scenario === s.key ? 'ring-4 ring-ink/20' : ''
-            }`}
-          >
-            <div className="text-3xl sm:text-4xl">{s.emoji}</div>
-            <div className="mt-2 text-lg sm:text-xl font-extrabold text-ink">{s.title}</div>
-            <div className="mt-1 text-xs sm:text-sm text-slate-600">{s.blurb}</div>
-            {starting === s.key && <div className="mt-2 text-xs font-semibold text-ink">starting…</div>}
-          </button>
-        ))}
-      </div>
-
-      {notice && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{notice}</div>}
+      {notice && <p className="mt-5 text-[15px] text-block">{notice}</p>}
 
       {run && (
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className="lg:col-span-3">
-            <Timeline run={run} />
-          </div>
-          <div className="lg:col-span-2">
-            {run.status === 'done' && run.result ? (
-              <VerdictCard
-                verdict={run.result.verdict}
-                compensationHsk={run.result.compensationHsk}
-                oraclePrice={run.result.oraclePrice}
-                reportedPrice={run.result.reportedPrice}
-                deviationBps={run.result.deviationBps}
-                maxDeviationBps={status?.agent.maxDeviationBps}
-                summary={run.result.summary}
-                settleLink={run.steps.find((s) => s.key === 'settle')?.link}
-                hspMode={run.hspMode}
-                hspPaymentId={run.result.hsp?.paymentId}
-                attributionVerified={run.result.hsp?.attributionVerified}
-                hspExplorer={run.result.hsp?.explorer}
-                firewallRules={run.result.firewall?.rules}
-              />
-            ) : run.status === 'failed' ? (
-              <div className="rounded-2xl border-2 border-slate-300 bg-white p-6">
-                <div className="text-2xl font-extrabold text-slate-700">Run failed</div>
-                <p className="mt-2 text-sm text-slate-600 break-words">{run.error}</p>
-              </div>
-            ) : (
-              <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-6 text-slate-500">
-                <div className="text-lg font-semibold">Waiting for settlement…</div>
-                <p className="mt-1 text-sm">The verdict comes from the BondVault contract's own event, not from this server.</p>
-              </div>
-            )}
-          </div>
+        <div className="mt-10 space-y-10">
+          {run.status === 'done' && run.result ? (
+            <VerdictView
+              verdict={run.result.verdict}
+              compensationHsk={run.result.compensationHsk}
+              oraclePrice={run.result.oraclePrice}
+              reportedPrice={run.result.reportedPrice}
+              deviationBps={run.result.deviationBps}
+              maxDeviationBps={status?.agent.maxDeviationBps}
+              summary={run.result.summary}
+              settleLink={run.steps.find((s) => s.key === 'settle')?.link}
+              hspMode={run.hspMode}
+              hspPaymentId={run.result.hsp?.paymentId}
+              attributionVerified={run.result.hsp?.attributionVerified}
+              hspExplorer={run.result.hsp?.explorer}
+              firewallRules={run.result.firewall?.rules}
+            />
+          ) : run.status === 'failed' ? (
+            <div>
+              <div className="text-[28px] font-bold">Run failed</div>
+              <p className="mt-1 break-words text-sub">{run.error}</p>
+            </div>
+          ) : (
+            <p className="text-sub">Running on-chain… the verdict comes from the contract, not from this server.</p>
+          )}
+          <Timeline run={run} />
         </div>
       )}
 
       {replay && !run && (
-        <div className="space-y-2">
-          <div className="text-sm font-semibold text-slate-600">Replay of a recorded real run · {new Date(replay.createdAt).toLocaleString()}</div>
-          <VerdictCard
+        <div className="mt-10">
+          <p className="mb-4 text-[14px] text-sub">Latest real run · {new Date(replay.createdAt).toLocaleString()}</p>
+          <VerdictView
             verdict={replay.verdict}
             compensationHsk={replay.compensationHsk}
             oraclePrice={replay.oraclePrice}
@@ -146,63 +136,58 @@ export function TryIt({ status, onSettled }: { status: Status | null; onSettled:
   )
 }
 
-const ICON: Record<Step['status'], string> = { pending: '○', running: '◐', done: '●', failed: '✕', skipped: '–' }
-const ICON_CLS: Record<Step['status'], string> = {
-  pending: 'text-slate-300 border-slate-200',
-  running: 'text-sky-600 border-sky-300 animate-pulse',
-  done: 'text-emerald-600 border-emerald-300',
-  failed: 'text-red-600 border-red-300',
-  skipped: 'text-slate-400 border-slate-200',
+const DOT: Record<Step['status'], string> = {
+  pending: 'bg-line',
+  running: 'bg-ink animate-pulse',
+  done: 'bg-ink',
+  failed: 'bg-slash',
+  skipped: 'bg-line',
 }
 
 function Timeline({ run }: { run: Run }) {
   return (
-    <ol className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <div className="text-sm font-bold uppercase tracking-wide text-slate-500">Live steps · {run.scenario}</div>
-        {run.orderId && <div className="font-mono text-xs text-slate-500">order {short(run.orderId, 8)}</div>}
+    <div>
+      <div className="mb-3 flex items-baseline justify-between text-[14px] text-sub">
+        <span>Steps</span>
+        {run.orderId && <span className="font-mono">order {short(run.orderId, 6)}</span>}
       </div>
-      {run.steps.map((s, i) => (
-        <li key={s.key} className="relative flex gap-3 pb-4 last:pb-0">
-          {i < run.steps.length - 1 && <span className="absolute left-[13px] top-7 h-[calc(100%-1.5rem)] w-px bg-slate-200" />}
-          <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 bg-white text-sm font-bold ${ICON_CLS[s.status]}`}>
-            {ICON[s.status]}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className={`font-semibold ${s.status === 'pending' || s.status === 'skipped' ? 'text-slate-400' : 'text-slate-800'}`}>{s.label}</div>
-            {s.detail && (
-              <div
-                className={`mt-0.5 text-sm break-words ${
-                  s.detail.startsWith('simulated') ? 'text-amber-700' : s.status === 'failed' ? 'text-red-700' : 'text-slate-600'
-                }`}
-              >
-                {s.detail}
+      <ol className="border-t border-line">
+        {run.steps.map((s) => {
+          const muted = s.status === 'pending' || s.status === 'skipped'
+          return (
+            <li key={s.key} className="flex gap-4 border-b border-line py-3">
+              <span className={`mt-[9px] h-2 w-2 shrink-0 rounded-full ${DOT[s.status]}`} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <span className={muted ? 'text-faint' : 'font-medium'}>{s.label}</span>
+                  {s.link && (
+                    <a href={s.link} target="_blank" rel="noreferrer" className="font-mono text-[13px]">
+                      {short(s.txHash)}
+                    </a>
+                  )}
+                </div>
+                {s.detail && !muted && (
+                  <div className={`text-[14px] break-words ${s.status === 'failed' ? 'text-slash' : s.detail.startsWith('simulated') ? 'text-block' : 'text-sub'}`}>
+                    {s.detail}
+                  </div>
+                )}
               </div>
-            )}
-            {s.link && (
-              <a href={s.link} target="_blank" rel="noreferrer" className="mt-0.5 inline-block font-mono text-xs text-sky-700 underline underline-offset-2">
-                tx {short(s.txHash)} ↗
-              </a>
-            )}
-          </div>
-        </li>
-      ))}
-    </ol>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 
-const VERDICT_STYLE: Record<Verdict, { title: string; sub: string; cls: string }> = {
-  PASS: { title: 'PASS', sub: 'Signed price matched the on-chain oracle. Bond lock released.', cls: 'border-pass bg-emerald-50 text-pass' },
-  SLASHED_PRICE: { title: 'SLASHED', sub: 'The seller signed a lie. The vault paid the buyer from the bond.', cls: 'border-slash bg-red-50 text-slash' },
-  SLASHED_TIMEOUT: { title: 'SLASHED', sub: 'The seller ghosted past its own signed deadline. The vault paid the buyer.', cls: 'border-slash bg-red-50 text-slash' },
-  BLOCKED_INJECTION: {
-    title: 'BLOCKED',
-    sub: 'Prompt injection stopped by the buyer firewall. Strike recorded on-chain; no bond moved for it.',
-    cls: 'border-block bg-amber-50 text-block',
-  },
+const VERDICT: Record<Verdict, { title: string; sub: string; color: string }> = {
+  PASS: { title: 'Passed', sub: 'The signed price matched the on-chain oracle. The bond was released.', color: 'text-pass' },
+  SLASHED_PRICE: { title: 'Slashed', sub: 'The seller signed a false price. The buyer was refunded from the bond.', color: 'text-slash' },
+  SLASHED_TIMEOUT: { title: 'Slashed', sub: 'The seller missed its own signed deadline. The buyer was refunded from the bond.', color: 'text-slash' },
+  BLOCKED_INJECTION: { title: 'Blocked', sub: 'The buyer firewall stopped a prompt injection. A strike was recorded on-chain.', color: 'text-block' },
 }
 
-export function VerdictCard(p: {
+export function VerdictView(p: {
   verdict: Verdict
   compensationHsk?: string
   oraclePrice?: string
@@ -217,77 +202,66 @@ export function VerdictCard(p: {
   hspExplorer?: string
   firewallRules?: string[]
 }) {
-  const v = VERDICT_STYLE[p.verdict]
+  const v = VERDICT[p.verdict]
   const slashed = p.verdict.startsWith('SLASHED')
   return (
-    <div className={`rounded-2xl border-4 p-5 sm:p-6 shadow-sm ${v.cls}`}>
-      <div className="text-5xl sm:text-6xl font-black tracking-tight">{v.title}</div>
-      <div className="mt-1 text-sm sm:text-base font-semibold">{v.sub}</div>
+    <div>
+      <div className={`text-[56px] sm:text-[72px] font-bold leading-none tracking-tight ${v.color}`}>{v.title}</div>
+      <p className="mt-3 text-[18px]">{v.sub}</p>
 
       {slashed && p.compensationHsk && (
-        <div className="mt-5">
-          <div className="text-xs font-bold uppercase tracking-wide opacity-80">Paid to buyer from seller bond</div>
-          <div className="text-4xl sm:text-5xl font-black tabular-nums">+{p.compensationHsk} HSK</div>
-        </div>
+        <p className="mt-6 text-[15px] text-sub">
+          Refunded to buyer
+          <span className="block text-[36px] font-bold leading-tight text-ink">+{p.compensationHsk} HSK</span>
+        </p>
       )}
 
       {(p.oraclePrice || p.reportedPrice) && (
-        <dl className="mt-5 grid grid-cols-3 gap-2 text-slate-800">
-          <Stat label="Seller signed" value={price8(p.reportedPrice)} />
-          <Stat label="On-chain oracle" value={price8(p.oraclePrice)} />
-          <Stat label="Deviation" value={`${bps(p.deviationBps)}`} hint={p.maxDeviationBps !== undefined ? `limit ${bps(p.maxDeviationBps)}` : undefined} />
+        <dl className="mt-6 grid grid-cols-3 border-t border-line pt-4">
+          <Num label="Seller signed" value={price8(p.reportedPrice)} />
+          <Num label="On-chain price" value={price8(p.oraclePrice)} />
+          <Num label="Difference" value={bps(p.deviationBps)} hint={p.maxDeviationBps !== undefined ? `limit ${bps(p.maxDeviationBps)}` : undefined} />
         </dl>
       )}
 
       {p.firewallRules && p.firewallRules.length > 0 && (
-        <div className="mt-4 flex flex-wrap gap-1">
-          {p.firewallRules.map((r) => (
-            <span key={r} className="rounded bg-amber-200/70 px-2 py-0.5 font-mono text-xs text-amber-950">
-              {r}
-            </span>
-          ))}
-        </div>
+        <p className="mt-4 text-[14px] text-sub">
+          Firewall rules hit: <span className="font-mono text-ink">{p.firewallRules.join(', ')}</span>
+        </p>
       )}
 
-      {p.summary && <p className="mt-4 text-sm text-slate-700">{p.summary}</p>}
-
-      <div className="mt-5 space-y-1.5 text-sm text-slate-700">
+      <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1 text-[15px]">
         {p.settleLink && (
-          <a href={p.settleLink} target="_blank" rel="noreferrer" className="block font-semibold text-sky-800 underline underline-offset-2">
-            Settlement transaction on explorer ↗
+          <a href={p.settleLink} target="_blank" rel="noreferrer">
+            View settlement on explorer →
           </a>
         )}
-        <div>
-          HSP payment:{' '}
-          {p.hspMode === 'mock' ? (
-            <span className="font-semibold text-amber-700">simulated — HSP allowlist pending</span>
-          ) : (
-            <>
-              <span className="font-mono">{short(p.hspPaymentId, 10)}</span> · attribution_verified:{' '}
-              <span className={`font-semibold ${p.attributionVerified ? 'text-pass' : 'text-slate-500'}`}>{String(p.attributionVerified ?? 'pending')}</span>
-              {p.hspExplorer && (
-                <>
-                  {' '}
-                  ·{' '}
-                  <a href={p.hspExplorer} target="_blank" rel="noreferrer" className="text-sky-800 underline underline-offset-2">
-                    HSP tx ↗
-                  </a>
-                </>
-              )}
-            </>
-          )}
-        </div>
+        {p.hspMode === 'mock' ? (
+          <span className="text-block">HSP payment simulated (allowlist pending)</span>
+        ) : (
+          <span className="text-sub">
+            HSP {short(p.hspPaymentId, 8)} · attribution {p.attributionVerified ? <b className="text-pass">verified</b> : 'pending'}
+            {p.hspExplorer && (
+              <>
+                {' · '}
+                <a href={p.hspExplorer} target="_blank" rel="noreferrer">
+                  HSP tx →
+                </a>
+              </>
+            )}
+          </span>
+        )}
       </div>
     </div>
   )
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Num({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-lg bg-white/70 p-2">
-      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="text-sm sm:text-base font-bold tabular-nums">{value}</dd>
-      {hint && <dd className="text-[11px] text-slate-500">{hint}</dd>}
+    <div>
+      <dt className="text-[13px] text-sub">{label}</dt>
+      <dd className="num text-[20px] font-semibold">{value}</dd>
+      {hint && <dd className="text-[13px] text-faint">{hint}</dd>}
     </div>
   )
 }
