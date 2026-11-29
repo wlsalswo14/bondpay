@@ -9,7 +9,7 @@
 **Vision (one line)**:
 x402 lets agents pay. BondPay makes them pay back — seller agents post an HSK bond, and if a paid agent lies or ghosts, HSK Chain refunds the buyer automatically.
 
-**GitHub**: ⟪https://github.com/…/bondpay⟫
+**GitHub**: https://github.com/wlsalswo14/bondpay
 **Demo URL**: ⟪https://bondpay….vercel.app⟫
 **Demo video**: ⟪https://youtu.be/…⟫
 
